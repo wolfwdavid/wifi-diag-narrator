@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import get_args
 
 from wifi_diag_schema.enums import DisconnectClass
+from wifi_diag_schema.telemetry import PingContinuity, TelemetryFrame
 from wifi_diag_schema.verdict import Verdict
 
 from wifi_diag_narrator.evidence_rules import EVIDENCE_RULES
@@ -84,6 +85,29 @@ def test_skips_paths_with_null_values():
     ]
     v = narrate_templated(stub, frames_partial)
     assert all(e.telemetry_path != "dns_resolution_ms" for e in v.evidence)
+
+
+def test_model_frames_yield_evidence():
+    """TelemetryFrame objects (not just dumped dicts) produce evidence."""
+    frame = TelemetryFrame(
+        timestamp=0.0,
+        os="linux",
+        network_mode="enterprise",
+        rssi_dbm=-65,
+        bssid="aa:bb:cc:dd:ee:ff",
+        bssid_mode="raw",
+        channel=36,
+        ping_continuity=PingContinuity(window_ms=30000, packet_loss_pct=30.0),
+        dhcp_event_class="none",
+        auth_event_class="8021x_fail",
+        captive_portal_detected=False,
+        mac_randomization_state="off",
+        driver_state="normal",
+        window_ms=30000,
+    )
+    from_models = narrate_templated(_STUB, [frame])
+    assert len(from_models.evidence) >= 1
+    assert from_models == narrate_templated(_STUB, [frame.model_dump()])
 
 
 def test_headline_within_max_length():

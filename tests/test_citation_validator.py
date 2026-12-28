@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from wifi_diag_schema.telemetry import PingContinuity, TelemetryFrame
 from wifi_diag_schema.verdict import EvidenceItem, Verdict
 
 from wifi_diag_narrator.citation_validator import (
@@ -59,6 +60,37 @@ def test_nested_ping_continuity_path():
     assert not is_valid_citation(
         EvidenceItem(telemetry_path="ping_continuity.jitter_ms", claim="x"),
         [{"ping_continuity": {"jitter_ms": None}}],
+    )
+
+
+def test_model_objects_resolve():
+    """Frames passed as TelemetryFrame models resolve the same as dumped dicts."""
+    frame = TelemetryFrame(
+        timestamp=0.0,
+        os="linux",
+        network_mode="home",
+        rssi_dbm=-55,
+        bssid="aa:bb:cc:dd:ee:ff",
+        bssid_mode="raw",
+        channel=36,
+        ping_continuity=PingContinuity(window_ms=30000, packet_loss_pct=5.0),
+        dhcp_event_class="none",
+        auth_event_class="none",
+        captive_portal_detected=False,
+        mac_randomization_state="off",
+        driver_state="normal",
+        window_ms=30000,
+    )
+    assert is_valid_citation(EvidenceItem(telemetry_path="rssi_dbm", claim="x"), [frame])
+    assert is_valid_citation(
+        EvidenceItem(telemetry_path="ping_continuity.packet_loss_pct", claim="x"), [frame]
+    )
+    # Null on the model -> still rejected (D-NARRATOR-02).
+    assert not is_valid_citation(
+        EvidenceItem(telemetry_path="ping_continuity.avg_rtt_ms", claim="x"), [frame]
+    )
+    assert not is_valid_citation(
+        EvidenceItem(telemetry_path="dns_resolution_ms", claim="x"), [frame]
     )
 
 

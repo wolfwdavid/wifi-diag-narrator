@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pydantic import BaseModel
 from wifi_diag_schema.telemetry import PingContinuity, TelemetryFrame
 from wifi_diag_schema.verdict import EvidenceItem, Verdict
 
@@ -36,13 +37,16 @@ def _build_allowlist() -> frozenset[str]:
 _ALLOWLIST = _build_allowlist()
 
 
-def _resolve_path(path: str, payload: dict[str, Any]) -> Any | None:
-    """Walk a dotted path; return None on any miss."""
+def _resolve_path(path: str, payload: Any) -> Any | None:
+    """Walk a dotted path through dicts or Pydantic models; return None on any miss."""
     cur: Any = payload
     for part in path.split("."):
-        if not isinstance(cur, dict) or part not in cur:
+        if isinstance(cur, dict):
+            cur = cur.get(part)
+        elif isinstance(cur, BaseModel):
+            cur = getattr(cur, part, None)
+        else:
             return None
-        cur = cur[part]
     return cur
 
 

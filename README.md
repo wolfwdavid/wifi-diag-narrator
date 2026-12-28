@@ -47,11 +47,11 @@ pip install wifi-diag-narrator[llm]==0.1.0
 
 ```python
 from wifi_diag_narrator import (
-    EVIDENCE_RULES,             # dict[DisconnectClass, list[str]]
-    narrate_templated,          # deterministic, no network
-    strip_invalid_citations,    # post-LLM guardrail
-    is_valid_citation,          # single-citation check
-    build_system_prompt,        # for prompt-caching workflows
+    EVIDENCE_RULES,  # dict[DisconnectClass, list[str]]
+    narrate_templated,  # deterministic, no network
+    strip_invalid_citations,  # post-LLM guardrail
+    is_valid_citation,  # single-citation check
+    build_system_prompt,  # for prompt-caching workflows
 )
 
 # LLM path (requires anthropic + ANTHROPIC_API_KEY):
