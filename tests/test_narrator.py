@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import pytest
 from wifi_diag_schema.verdict import EvidenceItem, Verdict
 
 _STUB = Verdict(
@@ -29,7 +30,7 @@ _FRAMES = [
 ]
 
 
-def _mk_response(verdict: Verdict) -> MagicMock:
+def _mk_response(verdict: Verdict | None) -> MagicMock:
     """Build a mock Anthropic response with .parsed_output set to the verdict."""
     r = MagicMock()
     r.parsed_output = verdict
@@ -136,6 +137,51 @@ def test_invalid_citations_stripped(mock_get_client):
     v = narrate(_STUB, _FRAMES)
     assert len(v.evidence) == 1
     assert v.evidence[0].telemetry_path == "rssi_dbm"
+
+
+@patch("wifi_diag_narrator.anthropic_narrator._get_client")
+def test_classifier_fields_pinned(mock_get_client):
+    """The LLM cannot change the diagnosis: top_class / confidence / top_k
+    always come from the classifier input, whatever the LLM returned."""
+    mock_client = MagicMock()
+    mock_get_client.return_value = mock_client
+    llm_out = _STUB.model_copy(
+        update={
+            "top_class": "dns_resolver_fail",
+            "confidence": 0.99,
+            "top_k": [("dns_resolver_fail", 0.99)],
+            "headline": "Real headline.",
+            "suggested_fix": "Real fix.",
+            "evidence": [EvidenceItem(telemetry_path="rssi_dbm", claim="x")],
+        }
+    )
+    mock_client.messages.parse.return_value = _mk_response(llm_out)
+
+    from wifi_diag_narrator.anthropic_narrator import narrate
+
+    v = narrate(_STUB, _FRAMES)
+    assert v.top_class == _STUB.top_class
+    assert v.confidence == _STUB.confidence
+    assert v.top_k == _STUB.top_k
+    # Narrative fields still come from the LLM.
+    assert v.headline == "Real headline."
+    assert v.suggested_fix == "Real fix."
+    assert len(v.evidence) == 1
+
+
+@patch("wifi_diag_narrator.anthropic_narrator._get_client")
+def test_none_parsed_output_raises(mock_get_client):
+    """A response with no parsed Verdict (refusal / truncation) raises a clear
+    error instead of crashing inside the citation guardrail."""
+    mock_client = MagicMock()
+    mock_get_client.return_value = mock_client
+    mock_client.messages.parse.return_value = _mk_response(None)
+
+    from wifi_diag_narrator.anthropic_narrator import narrate
+
+    with pytest.raises(ValueError, match="no parsed Verdict"):
+        narrate(_STUB, _FRAMES)
+    assert mock_client.messages.parse.call_count == 1  # not retried
 
 
 def test_anthropic_lazy_imported():

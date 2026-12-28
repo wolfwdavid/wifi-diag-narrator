@@ -103,9 +103,11 @@ def narrate(
 
     Returns:
         A Verdict with headline / suggested_fix / evidence populated by the
-        LLM, with invalid citations stripped (LLM-03).
+        LLM, with invalid citations stripped (LLM-03). top_class / confidence /
+        top_k are always the classifier's values, whatever the LLM returned.
 
     Raises:
+        ValueError if the response carries no parsed Verdict.
         anthropic.APIStatusError on non-transient errors (auth, schema, etc.).
         After 3 transient retries exhausted, the final error reraises.
     """
@@ -126,7 +128,7 @@ def narrate(
         ),
         reraise=True,
     )
-    def _call_with_retry() -> Verdict:
+    def _call_with_retry() -> Verdict | None:
         user_prompt = _build_user_prompt(classifier_verdict, telemetry_window)
         response = client.messages.parse(
             model=model,
@@ -145,7 +147,18 @@ def narrate(
         return response.parsed_output
 
     raw_verdict = _call_with_retry()
-    return strip_invalid_citations(raw_verdict, telemetry_window)  # LLM-03
+    if raw_verdict is None:
+        # Refusal / truncated output; non-transient, so raise like other failures.
+        raise ValueError("Anthropic response contained no parsed Verdict")
+    # The classifier owns the diagnosis; the LLM only contributes the narrative fields.
+    pinned = raw_verdict.model_copy(
+        update={
+            "top_class": classifier_verdict.top_class,
+            "confidence": classifier_verdict.confidence,
+            "top_k": classifier_verdict.top_k,
+        }
+    )
+    return strip_invalid_citations(pinned, telemetry_window)  # LLM-03
 
 
 def _build_user_prompt(verdict: Verdict, frames: list[dict[str, Any]]) -> str:
